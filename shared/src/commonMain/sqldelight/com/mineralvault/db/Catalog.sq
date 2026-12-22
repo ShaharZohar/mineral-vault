@@ -1,0 +1,240 @@
+-- MineralVault offline-first SQLite / SQLDelight schema
+
+CREATE TABLE templates (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    schema_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE locations (
+    id TEXT NOT NULL PRIMARY KEY,
+    parent_id TEXT REFERENCES locations(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    location_type TEXT NOT NULL,
+    path TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_locations_path ON locations(path);
+
+CREATE TABLE items (
+    id TEXT NOT NULL PRIMARY KEY,
+    template_id TEXT NOT NULL REFERENCES templates(id),
+    template_version INTEGER NOT NULL DEFAULT 1,
+    catalog_code TEXT,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    location_id TEXT REFERENCES locations(id) ON DELETE SET NULL,
+    cover_media_id TEXT,
+    status TEXT NOT NULL DEFAULT 'COMPLETE',
+    attributes_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_items_updated ON items(updated_at DESC);
+CREATE INDEX idx_items_location ON items(location_id);
+CREATE INDEX idx_items_template ON items(template_id);
+
+-- Materialized typed facet index (supports multi-value EnumMulti without EAV self-joins)
+CREATE TABLE item_facets (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    attr_key TEXT NOT NULL,
+    val_text TEXT,
+    val_num REAL,
+    val_bool INTEGER
+);
+
+CREATE INDEX idx_facets_text ON item_facets(attr_key, val_text, item_id);
+CREATE INDEX idx_facets_num ON item_facets(attr_key, val_num, item_id);
+CREATE INDEX idx_facets_bool ON item_facets(attr_key, val_bool, item_id);
+CREATE INDEX idx_facets_item ON item_facets(item_id);
+
+-- Standalone FTS5 virtual table for instant offline full-text search
+CREATE VIRTUAL TABLE items_fts USING fts5(
+    item_id UNINDEXED,
+    title,
+    catalog_code,
+    notes,
+    searchable_attrs
+);
+
+CREATE TABLE media_assets (
+    id TEXT NOT NULL PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'DAYLIGHT',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    local_orig TEXT NOT NULL,
+    local_thumb TEXT NOT NULL,
+    local_prev TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_media_item ON media_assets(item_id, sort_order);
+
+-- Polymorphic QR alias table for pre-printed or external QR/barcode stickers
+CREATE TABLE qr_aliases (
+    code TEXT NOT NULL PRIMARY KEY,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+-- ==========================================
+-- Template Queries
+-- ==========================================
+
+selectAllTemplates:
+SELECT * FROM templates ORDER BY name ASC;
+
+selectTemplateById:
+SELECT * FROM templates WHERE id = :id;
+
+upsertTemplate:
+INSERT OR REPLACE INTO templates(id, name, version, schema_json, updated_at)
+VALUES (:id, :name, :version, :schema_json, :updated_at);
+
+deleteTemplate:
+DELETE FROM templates WHERE id = :id;
+
+-- ==========================================
+-- Location Queries
+-- ==========================================
+
+selectAllLocations:
+SELECT * FROM locations ORDER BY path ASC;
+
+selectLocationById:
+SELECT * FROM locations WHERE id = :id;
+
+selectLocationsByPrefix:
+SELECT * FROM locations WHERE path LIKE :prefix || '%' ORDER BY path ASC;
+
+upsertLocation:
+INSERT OR REPLACE INTO locations(id, parent_id, name, location_type, path, updated_at)
+VALUES (:id, :parent_id, :name, :location_type, :path, :updated_at);
+
+deleteLocation:
+DELETE FROM locations WHERE id = :id;
+
+-- ==========================================
+-- Item Queries
+-- ==========================================
+
+selectAllActiveItems:
+SELECT * FROM items WHERE deleted_at IS NULL ORDER BY updated_at DESC;
+
+selectItemById:
+SELECT * FROM items WHERE id = :id AND deleted_at IS NULL;
+
+selectItemsByIds:
+SELECT * FROM items WHERE id IN :ids AND deleted_at IS NULL ORDER BY updated_at DESC;
+
+selectItemsByLocationIds:
+SELECT * FROM items WHERE location_id IN :location_ids AND deleted_at IS NULL ORDER BY updated_at DESC;
+
+upsertItem:
+INSERT OR REPLACE INTO items(
+    id, template_id, template_version, catalog_code, title, notes,
+    location_id, cover_media_id, status, attributes_json,
+    created_at, updated_at, deleted_at
+)
+VALUES (
+    :id, :template_id, :template_version, :catalog_code, :title, :notes,
+    :location_id, :cover_media_id, :status, :attributes_json,
+    :created_at, :updated_at, :deleted_at
+);
+
+softDeleteItem:
+UPDATE items SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id;
+
+-- ==========================================
+-- Facet & FTS5 Queries
+-- ==========================================
+
+deleteFacetsForItem:
+DELETE FROM item_facets WHERE item_id = :item_id;
+
+insertFacet:
+INSERT INTO item_facets(item_id, attr_key, val_text, val_num, val_bool)
+VALUES (:item_id, :attr_key, :val_text, :val_num, :val_bool);
+
+deleteFtsForItem:
+DELETE FROM items_fts WHERE item_id = :item_id;
+
+insertFts:
+INSERT INTO items_fts(item_id, title, catalog_code, notes, searchable_attrs)
+VALUES (:item_id, :title, :catalog_code, :notes, :searchable_attrs);
+
+searchItemIdsByFts:
+SELECT item_id FROM items_fts WHERE items_fts MATCH :query ORDER BY bm25(items_fts);
+
+findItemIdsByTextFacet:
+SELECT DISTINCT f.item_id
+FROM item_facets f
+INNER JOIN items i ON i.id = f.item_id
+WHERE f.attr_key = :attr_key
+  AND f.val_text = :val_text
+  AND i.deleted_at IS NULL;
+
+findItemIdsByTextValues:
+SELECT DISTINCT f.item_id
+FROM item_facets f
+INNER JOIN items i ON i.id = f.item_id
+WHERE f.attr_key = :attr_key
+  AND f.val_text IN :values
+  AND i.deleted_at IS NULL;
+
+findItemIdsByNumRange:
+SELECT DISTINCT f.item_id
+FROM item_facets f
+INNER JOIN items i ON i.id = f.item_id
+WHERE f.attr_key = :attr_key
+  AND (:min_val IS NULL OR f.val_num >= :min_val)
+  AND (:max_val IS NULL OR f.val_num <= :max_val)
+  AND i.deleted_at IS NULL;
+
+findItemIdsByBoolFacet:
+SELECT DISTINCT f.item_id
+FROM item_facets f
+INNER JOIN items i ON i.id = f.item_id
+WHERE f.attr_key = :attr_key
+  AND f.val_bool = :val_bool
+  AND i.deleted_at IS NULL;
+
+distinctTextValuesForFacet:
+SELECT DISTINCT f.val_text
+FROM item_facets f
+INNER JOIN items i ON i.id = f.item_id
+WHERE f.attr_key = :attr_key
+  AND f.val_text IS NOT NULL
+  AND i.deleted_at IS NULL
+ORDER BY f.val_text ASC;
+
+-- ==========================================
+-- Media & QR Alias Queries
+-- ==========================================
+
+selectMediaForItem:
+SELECT * FROM media_assets WHERE item_id = :item_id ORDER BY sort_order ASC, created_at ASC;
+
+insertMediaAsset:
+INSERT OR REPLACE INTO media_assets(id, item_id, role, sort_order, local_orig, local_thumb, local_prev, sha256, created_at)
+VALUES (:id, :item_id, :role, :sort_order, :local_orig, :local_thumb, :local_prev, :sha256, :created_at);
+
+deleteMediaAsset:
+DELETE FROM media_assets WHERE id = :id;
+
+selectQrAlias:
+SELECT * FROM qr_aliases WHERE code = :code;
+
+upsertQrAlias:
+INSERT OR REPLACE INTO qr_aliases(code, target_type, target_id, created_at)
+VALUES (:code, :target_type, :target_id, :created_at);
+
+deleteQrAlias:
+DELETE FROM qr_aliases WHERE code = :code;

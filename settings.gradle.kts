@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MineralVault"
 include(":shared")
+include(":androidApp")

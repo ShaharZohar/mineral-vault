@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.android.library")
-    id("org.jlleitschuh.gradle.ktlint")
+    id("app.cash.sqldelight")
 }
 
 kotlin {
@@ -16,14 +16,11 @@ kotlin {
         }
     }
 
-    listOf(
-        iosX64(),
-        iosArm64(),
-        iosSimulatorArm64()
-    ).forEach { iosTarget ->
-        iosTarget.binaries.framework {
-            baseName = "MineralVaultShared"
-            isStatic = true
+    jvm {
+        compilations.all {
+            kotlinOptions {
+                jvmTarget = "17"
+            }
         }
     }
 
@@ -32,21 +29,34 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
-            implementation("io.ktor:ktor-client-core:3.0.3")
-            implementation("io.ktor:ktor-client-content-negotiation:3.0.3")
-            implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
+            implementation("app.cash.sqldelight:runtime:2.0.2")
+            implementation("app.cash.sqldelight:coroutines-extensions:2.0.2")
         }
         androidMain.dependencies {
-            implementation("io.ktor:ktor-client-okhttp:3.0.3")
+            implementation("app.cash.sqldelight:android-driver:2.0.2")
         }
-        iosMain.dependencies {
-            implementation("io.ktor:ktor-client-darwin:3.0.3")
+        jvmMain.dependencies {
+            implementation("app.cash.sqldelight:sqlite-driver:2.0.2")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
+        }
+        jvmTest.dependencies {
+            implementation("app.cash.sqldelight:sqlite-driver:2.0.2")
+        }
+    }
+}
+
+sqldelight {
+    databases {
+        create("MineralVaultDb") {
+            packageName.set("com.mineralvault.db")
+            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.0.2")
         }
     }
 }
