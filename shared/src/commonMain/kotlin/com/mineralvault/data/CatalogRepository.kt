@@ -356,10 +356,10 @@ class CatalogRepository(
     private fun buildFtsQuery(raw: String): String? {
         val tokens = raw.trim()
             .split(Regex("\\s+"))
-            .map { it.replace(Regex("[^\\p{L}\\p{N}_-]"), "") }
+            .map { it.replace(Regex("[^\\p{L}\\p{N}_]"), "") }
             .filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return null
-        return tokens.joinToString(" AND ") { "\"$it\"*" }
+        return tokens.joinToString(" ") { "$it*" }
     }
 
     private fun com.mineralvault.db.Locations.toModel(): StorageLocation = StorageLocation(

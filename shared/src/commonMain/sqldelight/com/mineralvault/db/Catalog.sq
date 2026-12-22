@@ -53,9 +53,9 @@ CREATE INDEX idx_facets_num ON item_facets(attr_key, val_num, item_id);
 CREATE INDEX idx_facets_bool ON item_facets(attr_key, val_bool, item_id);
 CREATE INDEX idx_facets_item ON item_facets(item_id);
 
--- Standalone FTS5 virtual table for instant offline full-text search
-CREATE VIRTUAL TABLE items_fts USING fts5(
-    item_id TEXT NOT NULL UNINDEXED,
+-- Standalone FTS4 virtual table (supported natively by all Android SQLite builds)
+CREATE VIRTUAL TABLE items_fts USING fts4(
+    item_id TEXT NOT NULL,
     title TEXT NOT NULL,
     catalog_code TEXT NOT NULL,
     notes TEXT NOT NULL,
