@@ -1,5 +1,6 @@
 package com.mineralvault
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,21 +14,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -45,6 +53,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +68,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,48 +79,100 @@ import com.mineralvault.db.MineralVaultDb
 import com.mineralvault.model.AttributeDef
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.ItemStatus
+import com.mineralvault.model.MediaAsset
 import com.mineralvault.model.QrPayload
 import com.mineralvault.model.SpecimenItem
 import com.mineralvault.model.SpecimenTemplate
+import com.mineralvault.platform.CameraCaptureScreen
+import com.mineralvault.platform.CapturedPhotoResult
+import com.mineralvault.platform.LabelShareHelper
+import com.mineralvault.platform.LocalPhotoImage
+import com.mineralvault.platform.QrCodeImage
+import com.mineralvault.platform.QrScannerScreen
+import com.mineralvault.state.CameraLaunchMode
 import com.mineralvault.state.CatalogStore
 import com.mineralvault.state.CatalogUiState
 import com.mineralvault.theme.MineralVaultTheme
 
 @Composable
-fun MineralVaultApp(driverFactory: DatabaseDriverFactory) {
+fun MineralVaultApp(
+    driverFactory: DatabaseDriverFactory,
+    labelShareHelper: LabelShareHelper
+) {
     val store = remember(driverFactory) {
         val db = MineralVaultDb(driverFactory.createDriver())
         CatalogStore(CatalogRepository(db))
     }
-    MineralVaultRoot(store = store)
+    MineralVaultRoot(store = store, labelShareHelper = labelShareHelper)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MineralVaultRoot(store: CatalogStore) {
+fun MineralVaultRoot(
+    store: CatalogStore,
+    labelShareHelper: LabelShareHelper
+) {
     val state by store.state.collectAsState()
+    var fullScreenPhoto by remember { mutableStateOf<MediaAsset?>(null) }
 
     MineralVaultTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
-            val selected = state.selectedItem
-            if (selected != null) {
-                SpecimenDetailScreen(
-                    item = selected,
-                    template = state.templates.firstOrNull { it.id == selected.templateId },
-                    locationName = state.locationName(selected.locationId),
-                    onBack = { store.selectItem(null) },
-                    onEdit = { store.openEditSpecimen(selected) },
-                    onDelete = { store.deleteSpecimen(selected.id) }
-                )
-            } else {
-                CatalogListScreen(
-                    state = state,
-                    onSearchChange = store::updateSearch,
-                    onOpenFilter = { store.setFilterSheetOpen(true) },
-                    onClearFilters = store::clearFilters,
-                    onSelectItem = store::selectItem,
-                    onAddSpecimen = store::openNewSpecimenEditor
-                )
+            when {
+                state.cameraMode != null -> {
+                    CameraCaptureScreen(
+                        onPhotosConfirmed = store::onPhotosCaptured,
+                        onClose = store::closeCamera
+                    )
+                }
+                state.isQrScannerOpen -> {
+                    QrScannerScreen(
+                        onQrScanned = store::onQrScanned,
+                        onClose = store::closeQrScanner
+                    )
+                }
+                fullScreenPhoto != null -> {
+                    FullScreenPhotoViewer(
+                        asset = fullScreenPhoto!!,
+                        onClose = { fullScreenPhoto = null }
+                    )
+                }
+                else -> {
+                    val selected = state.selectedItem
+                    if (selected != null) {
+                        SpecimenDetailScreen(
+                            item = selected,
+                            media = state.selectedItemMedia,
+                            template = state.templates.firstOrNull { it.id == selected.templateId },
+                            locationName = state.locationName(selected.locationId),
+                            onBack = { store.selectItem(null) },
+                            onEdit = { store.openEditSpecimen(selected) },
+                            onDelete = { store.deleteSpecimen(selected.id) },
+                            onAddPhoto = { store.openCamera(CameraLaunchMode.ATTACH_TO_SELECTED) },
+                            onPhotoClick = { fullScreenPhoto = it },
+                            onPrintQrLabel = {
+                                val locality = (selected.attributes["locality"] as? AttributeValue.TextVal)?.value
+                                val sub = listOfNotNull(selected.catalogCode, locality).joinToString(" • ").ifBlank { null }
+                                labelShareHelper.shareQrLabelPdf(
+                                    title = selected.title,
+                                    subtitle = sub,
+                                    payload = QrPayload.encodeItem(selected.id)
+                                )
+                            }
+                        )
+                    } else {
+                        CatalogListScreen(
+                            state = state,
+                            onSearchChange = store::updateSearch,
+                            onOpenQrScanner = store::openQrScanner,
+                            onOpenFilter = { store.setFilterSheetOpen(true) },
+                            onClearFilters = store::clearFilters,
+                            onDismissBanner = store::dismissQrBanner,
+                            onSelectItem = store::selectItem,
+                            onQuickCamera = { store.openCamera(CameraLaunchMode.NEW_SPECIMEN) },
+                            onAddSpecimen = store::openNewSpecimenEditor
+                        )
+                    }
+                }
             }
 
             if (state.isFilterSheetOpen) {
@@ -129,13 +192,16 @@ fun MineralVaultRoot(store: CatalogStore) {
             }
 
             val editing = state.editingItem
-            if (state.isEditorOpen && editing != null) {
+            if (state.isEditorOpen && editing != null && state.cameraMode == null) {
                 val tpl = state.templates.firstOrNull { it.id == editing.templateId } ?: state.activeTemplate
                 if (tpl != null) {
                     ModalBottomSheet(onDismissRequest = store::closeEditor) {
                         SpecimenEditorContent(
                             initial = editing,
                             template = tpl,
+                            pendingPhotos = state.pendingEditorPhotos,
+                            pendingQrAlias = state.pendingQrAliasToBind,
+                            onTakePhoto = { store.openCamera(CameraLaunchMode.ATTACH_TO_EDITOR) },
                             onDismiss = store::closeEditor,
                             onSave = { title, code, notes, status, attrs ->
                                 store.saveSpecimen(
@@ -153,6 +219,25 @@ fun MineralVaultRoot(store: CatalogStore) {
                     }
                 }
             }
+
+            val unboundCode = state.unboundQrCodePrompt
+            if (unboundCode != null) {
+                AlertDialog(
+                    onDismissRequest = store::dismissUnboundQrPrompt,
+                    title = { Text("Unrecognized QR Sticker") },
+                    text = {
+                        Text("QR code \"$unboundCode\" isn't linked yet. Create a new specimen and bind this QR sticker to it?")
+                    },
+                    confirmButton = {
+                        Button(onClick = { store.createSpecimenForExternalQr(unboundCode) }) {
+                            Text("Create & Link")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = store::dismissUnboundQrPrompt) { Text("Cancel") }
+                    }
+                )
+            }
         }
     }
 }
@@ -162,9 +247,12 @@ fun MineralVaultRoot(store: CatalogStore) {
 private fun CatalogListScreen(
     state: CatalogUiState,
     onSearchChange: (String) -> Unit,
+    onOpenQrScanner: () -> Unit,
     onOpenFilter: () -> Unit,
     onClearFilters: () -> Unit,
+    onDismissBanner: () -> Unit,
     onSelectItem: (SpecimenItem) -> Unit,
+    onQuickCamera: () -> Unit,
     onAddSpecimen: () -> Unit
 ) {
     Scaffold(
@@ -172,6 +260,9 @@ private fun CatalogListScreen(
             TopAppBar(
                 title = { Text("MineralVault", fontWeight = FontWeight.SemiBold) },
                 actions = {
+                    IconButton(onClick = onOpenQrScanner) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan QR Code")
+                    }
                     IconButton(onClick = onOpenFilter) {
                         BadgedBox(
                             badge = {
@@ -187,8 +278,16 @@ private fun CatalogListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddSpecimen) {
-                Icon(Icons.Default.Add, contentDescription = "Add specimen")
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SmallFloatingActionButton(onClick = onAddSpecimen) {
+                    Icon(Icons.Default.Add, contentDescription = "Add specimen manually")
+                }
+                FloatingActionButton(onClick = onQuickCamera) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = "Capture specimen with camera")
+                }
             }
         }
     ) { innerPadding ->
@@ -198,6 +297,28 @@ private fun CatalogListScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.qrBannerMessage != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = state.qrBannerMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismissBanner) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = state.filter.searchText,
                 onValueChange = onSearchChange,
@@ -253,7 +374,7 @@ private fun CatalogListScreen(
                             text = if (state.filter.searchText.isNotBlank() || state.filter.activeFacetCount > 0) {
                                 "No specimens match the current search or filters."
                             } else {
-                                "No specimens yet. Tap + to catalog your first crystal."
+                                "No specimens yet. Tap the camera button to snap your first crystal!"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,11 +384,12 @@ private fun CatalogListScreen(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 88.dp)
+                    contentPadding = PaddingValues(bottom = 140.dp)
                 ) {
                     items(state.items, key = { it.id }) { item ->
                         SpecimenCard(
                             item = item,
+                            thumbPath = state.coverThumbsByItemId[item.id],
                             locationName = state.locationName(item.locationId),
                             onClick = { onSelectItem(item) }
                         )
@@ -282,6 +404,7 @@ private fun CatalogListScreen(
 @Composable
 private fun SpecimenCard(
     item: SpecimenItem,
+    thumbPath: String?,
     locationName: String?,
     onClick: () -> Unit
 ) {
@@ -296,51 +419,66 @@ private fun SpecimenCard(
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (thumbPath != null) {
+                LocalPhotoImage(
+                    path = thumbPath,
+                    contentDescription = item.title,
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(RoundedCornerShape(10.dp))
                 )
-                if (!item.catalogCode.isNullOrBlank()) {
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = item.catalogCode,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!item.catalogCode.isNullOrBlank()) {
+                        Text(
+                            text = item.catalogCode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (!locality.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = locality,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-            if (!locality.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = locality,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (!system.isNullOrBlank()) {
-                    AssistChip(onClick = onClick, label = { Text(system) })
-                }
-                if (mohs != null) {
-                    AssistChip(onClick = onClick, label = { Text("Mohs $mohs") })
-                }
-                uv.filter { it != "None" }.take(2).forEach { tag ->
-                    AssistChip(onClick = onClick, label = { Text("UV: $tag") })
-                }
-                if (!locationName.isNullOrBlank()) {
-                    AssistChip(onClick = onClick, label = { Text(locationName) })
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (!system.isNullOrBlank()) {
+                        AssistChip(onClick = onClick, label = { Text(system) })
+                    }
+                    if (mohs != null) {
+                        AssistChip(onClick = onClick, label = { Text("Mohs $mohs") })
+                    }
+                    uv.filter { it != "None" }.take(2).forEach { tag ->
+                        AssistChip(onClick = onClick, label = { Text("UV: $tag") })
+                    }
+                    if (!locationName.isNullOrBlank()) {
+                        AssistChip(onClick = onClick, label = { Text(locationName) })
+                    }
                 }
             }
         }
@@ -351,12 +489,18 @@ private fun SpecimenCard(
 @Composable
 private fun SpecimenDetailScreen(
     item: SpecimenItem,
+    media: List<MediaAsset>,
     template: SpecimenTemplate?,
     locationName: String?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onAddPhoto: () -> Unit,
+    onPhotoClick: (MediaAsset) -> Unit,
+    onPrintQrLabel: () -> Unit
 ) {
+    val qrPayload = QrPayload.encodeItem(item.id)
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -367,6 +511,9 @@ private fun SpecimenDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onAddPhoto) {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = "Add Photo")
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit")
                     }
@@ -383,27 +530,83 @@ private fun SpecimenDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (!locationName.isNullOrBlank()) {
                 Text("Storage: $locationName", style = MaterialTheme.typography.bodyMedium)
             }
 
+            // Photo Gallery Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Photos (${media.size})", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = onAddPhoto) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add Photo")
+                }
+            }
+            if (media.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(media, key = { it.id }) { asset ->
+                        Box(
+                            modifier = Modifier
+                                .size(130.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onPhotoClick(asset) }
+                        ) {
+                            LocalPhotoImage(
+                                path = asset.localThumb,
+                                contentDescription = asset.role.displayName,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Text(
+                                text = asset.role.displayName,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(topEnd = 8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Visual Scannable QR Code Card + PDF Label Export
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Default.QrCode2, contentDescription = "QR Payload")
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("QR Label Payload", style = MaterialTheme.typography.labelMedium)
+                    QrCodeImage(
+                        payload = qrPayload,
+                        modifier = Modifier.size(120.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Specimen QR Label", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            text = QrPayload.encodeItem(item.id),
+                            text = qrPayload,
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace
                         )
+                        Button(
+                            onClick = onPrintQrLabel,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Print / Share PDF")
+                        }
                     }
                 }
             }
@@ -437,6 +640,34 @@ private fun SpecimenDetailScreen(
                 Text("Notes", style = MaterialTheme.typography.titleSmall)
                 Text(item.notes, style = MaterialTheme.typography.bodyMedium)
             }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun FullScreenPhotoViewer(
+    asset: MediaAsset,
+    onClose: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        LocalPhotoImage(
+            path = asset.localPrev,
+            contentDescription = asset.role.displayName,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .padding(top = 40.dp, bottom = 10.dp, start = 12.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+            }
+            Text(asset.role.displayName, color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -549,6 +780,9 @@ private fun FilterSheetContent(
 private fun SpecimenEditorContent(
     initial: SpecimenItem,
     template: SpecimenTemplate,
+    pendingPhotos: List<CapturedPhotoResult>,
+    pendingQrAlias: String?,
+    onTakePhoto: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String?, String, ItemStatus, Map<String, AttributeValue>) -> Unit
 ) {
@@ -570,6 +804,36 @@ private fun SpecimenEditorContent(
             text = if (initial.id.isBlank()) "New ${template.name}" else "Edit Specimen",
             style = MaterialTheme.typography.titleLarge
         )
+
+        if (!pendingQrAlias.isNullOrBlank()) {
+            Text(
+                text = "Linking QR sticker: $pendingQrAlias",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        // Camera Photos Row inside Editor
+        OutlinedButton(onClick = onTakePhoto, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PhotoCamera, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (pendingPhotos.isEmpty()) "Add Photos with Camera"
+                else "Add More Photos (${pendingPhotos.size} ready)"
+            )
+        }
+
+        if (pendingPhotos.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(pendingPhotos, key = { it.id }) { shot ->
+                    LocalPhotoImage(
+                        path = shot.localThumb,
+                        contentDescription = shot.role.displayName,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                    )
+                }
+            }
+        }
 
         OutlinedTextField(
             value = title,

@@ -7,6 +7,8 @@ import com.mineralvault.model.DefaultTemplates
 import com.mineralvault.model.FacetExtractor
 import com.mineralvault.model.ItemStatus
 import com.mineralvault.model.LocationType
+import com.mineralvault.model.MediaAsset
+import com.mineralvault.model.MediaRole
 import com.mineralvault.model.QrPayload
 import com.mineralvault.model.QrTarget
 import com.mineralvault.model.SpecimenItem
@@ -313,6 +315,67 @@ class CatalogRepository(
                 (query.status == null || item.status == query.status) &&
                 (allowedLocationIds == null || item.locationId in allowedLocationIds)
         }
+    }
+
+    // ==========================================
+    // Media Assets (3-Tier Local Offline Photos)
+    // ==========================================
+
+    fun getMediaForItem(itemId: String): List<MediaAsset> =
+        q.selectMediaForItem(itemId).executeAsList().map { row ->
+            MediaAsset(
+                id = row.id,
+                itemId = row.item_id,
+                role = runCatching { MediaRole.valueOf(row.role) }.getOrDefault(MediaRole.DAYLIGHT),
+                sortOrder = row.sort_order.toInt(),
+                localOrig = row.local_orig,
+                localThumb = row.local_thumb,
+                localPrev = row.local_prev,
+                sha256 = row.sha256,
+                createdAt = row.created_at
+            )
+        }
+
+    fun addMediaAsset(asset: MediaAsset): MediaAsset {
+        val now = if (asset.createdAt > 0L) asset.createdAt else nowProvider()
+        val finalId = asset.id.ifBlank { IdGenerator.nextId(now) }
+        val finalAsset = asset.copy(id = finalId, createdAt = now)
+        db.transaction {
+            q.insertMediaAsset(
+                id = finalAsset.id,
+                item_id = finalAsset.itemId,
+                role = finalAsset.role.name,
+                sort_order = finalAsset.sortOrder.toLong(),
+                local_orig = finalAsset.localOrig,
+                local_thumb = finalAsset.localThumb,
+                local_prev = finalAsset.localPrev,
+                sha256 = finalAsset.sha256,
+                created_at = finalAsset.createdAt
+            )
+            val item = getItemById(finalAsset.itemId)
+            if (item != null && item.coverMediaId == null) {
+                q.upsertItem(
+                    id = item.id,
+                    template_id = item.templateId,
+                    template_version = item.templateVersion.toLong(),
+                    catalog_code = item.catalogCode,
+                    title = item.title,
+                    notes = item.notes,
+                    location_id = item.locationId,
+                    cover_media_id = finalAsset.id,
+                    status = item.status.name,
+                    attributes_json = json.encodeToString(item.attributes),
+                    created_at = item.createdAt,
+                    updated_at = now,
+                    deleted_at = null
+                )
+            }
+        }
+        return finalAsset
+    }
+
+    fun deleteMediaAsset(mediaId: String) {
+        q.deleteMediaAsset(mediaId)
     }
 
     // ==========================================
