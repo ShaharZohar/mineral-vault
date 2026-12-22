@@ -39,3 +39,8 @@ Offline-first **Android + Kotlin Multiplatform (KMP)** Mineral & Crystal Collect
 # Launch with sample mineral collection pre-seeded
 adb shell am start -n com.mineralvault/.MainActivity --ez seed_demo true
 ```
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
