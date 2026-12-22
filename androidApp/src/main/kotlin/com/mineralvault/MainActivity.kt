@@ -13,10 +13,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val driverFactory = DatabaseDriverFactory(applicationContext)
         val labelShareHelper = LabelShareHelper(applicationContext)
+        val seedDemo = intent?.getBooleanExtra("seed_demo", false) == true
         setContent {
             MineralVaultApp(
                 driverFactory = driverFactory,
-                labelShareHelper = labelShareHelper
+                labelShareHelper = labelShareHelper,
+                seedDemoData = seedDemo
             )
         }
     }

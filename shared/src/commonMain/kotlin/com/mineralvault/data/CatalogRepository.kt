@@ -88,6 +88,82 @@ class CatalogRepository(
         }
     }
 
+    fun seedDemoCollectionIfNeeded() {
+        seedDefaultsIfEmpty()
+        val cabinet = upsertLocation("Cabinet A", LocationType.CABINET, id = "loc-cab-a")
+        val drawer1 = upsertLocation("Drawer 1 – Fluorescent", LocationType.DRAWER, parentId = cabinet.id, id = "loc-drw-1")
+        val flat2 = upsertLocation("Flat B – Quartz & Silicates", LocationType.FLAT, parentId = cabinet.id, id = "loc-flt-2")
+
+        val existingIds = q.selectAllActiveItems().executeAsList().map { it.id }.toSet()
+        if ("01DEMOCELESTINE" !in existingIds) {
+            upsertItem(
+                SpecimenItem(
+                    id = "01DEMOCELESTINE",
+                    templateId = DefaultTemplates.MINERAL_TEMPLATE_ID,
+                    catalogCode = "MIN-0042",
+                    title = "Celestine Crystal Cluster",
+                    notes = "Sky-blue orthorhombic terminations with vitreous luster from Madagascar geode.",
+                    locationId = drawer1.id,
+                    attributes = mapOf(
+                        "species" to AttributeValue.TextVal("Celestine"),
+                        "locality" to AttributeValue.TextVal("Sakoany, Mahajanga, Madagascar"),
+                        "crystal_system" to AttributeValue.TextVal("Orthorhombic"),
+                        "mohs" to AttributeValue.NumVal(3.5),
+                        "luster" to AttributeValue.TextVal("Vitreous"),
+                        "uv_response" to AttributeValue.MultiVal(listOf("LW Blue")),
+                        "dimensions_mm" to AttributeValue.DimVal(68.0, 54.0, 49.0),
+                        "weight_g" to AttributeValue.NumVal(245.0),
+                        "provenance" to AttributeValue.TextVal("Tucson Gem Show 2025")
+                    )
+                )
+            )
+        }
+        if ("01DEMOFLUORITE" !in existingIds) {
+            upsertItem(
+                SpecimenItem(
+                    id = "01DEMOFLUORITE",
+                    templateId = DefaultTemplates.MINERAL_TEMPLATE_ID,
+                    catalogCode = "MIN-0043",
+                    title = "Green Fluorite on Quartz",
+                    notes = "Strong daylight fluorescence turning electric blue in sunlight.",
+                    locationId = drawer1.id,
+                    attributes = mapOf(
+                        "species" to AttributeValue.TextVal("Fluorite"),
+                        "locality" to AttributeValue.TextVal("Rogerley Mine, Durham, UK"),
+                        "crystal_system" to AttributeValue.TextVal("Cubic"),
+                        "mohs" to AttributeValue.NumVal(4.0),
+                        "luster" to AttributeValue.TextVal("Vitreous"),
+                        "uv_response" to AttributeValue.MultiVal(listOf("LW Blue", "Phosphorescent")),
+                        "dimensions_mm" to AttributeValue.DimVal(52.0, 41.0, 34.0),
+                        "weight_g" to AttributeValue.NumVal(118.0)
+                    )
+                )
+            )
+        }
+        if ("01DEMOAMETHYST" !in existingIds) {
+            upsertItem(
+                SpecimenItem(
+                    id = "01DEMOAMETHYST",
+                    templateId = DefaultTemplates.MINERAL_TEMPLATE_ID,
+                    catalogCode = "MIN-0044",
+                    title = "Amethyst Scepter",
+                    notes = "Double-terminated smoky-amethyst phantoms with enhydro bubble.",
+                    locationId = flat2.id,
+                    attributes = mapOf(
+                        "species" to AttributeValue.TextVal("Quartz"),
+                        "locality" to AttributeValue.TextVal("Brandberg, Erongo, Namibia"),
+                        "crystal_system" to AttributeValue.TextVal("Trigonal"),
+                        "mohs" to AttributeValue.NumVal(7.0),
+                        "luster" to AttributeValue.TextVal("Vitreous"),
+                        "uv_response" to AttributeValue.MultiVal(listOf("None")),
+                        "dimensions_mm" to AttributeValue.DimVal(74.0, 29.0, 26.0),
+                        "weight_g" to AttributeValue.NumVal(64.0)
+                    )
+                )
+            )
+        }
+    }
+
     // ==========================================
     // Templates
     // ==========================================

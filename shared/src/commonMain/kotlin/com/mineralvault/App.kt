@@ -97,11 +97,14 @@ import com.mineralvault.theme.MineralVaultTheme
 @Composable
 fun MineralVaultApp(
     driverFactory: DatabaseDriverFactory,
-    labelShareHelper: LabelShareHelper
+    labelShareHelper: LabelShareHelper,
+    seedDemoData: Boolean = false
 ) {
-    val store = remember(driverFactory) {
+    val store = remember(driverFactory, seedDemoData) {
         val db = MineralVaultDb(driverFactory.createDriver())
-        CatalogStore(CatalogRepository(db))
+        val repo = CatalogRepository(db)
+        if (seedDemoData) repo.seedDemoCollectionIfNeeded()
+        CatalogStore(repo)
     }
     MineralVaultRoot(store = store, labelShareHelper = labelShareHelper)
 }
