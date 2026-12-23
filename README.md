@@ -4,19 +4,15 @@ Offline-first **Android + Kotlin Multiplatform (KMP)** Mineral & Crystal Collect
 
 ---
 
-## Video Demo
-
-- **[Watch Live Walkthrough (`docs/media/demo.mp4`)](docs/media/demo.mp4)** — Recorded on a Samsung Galaxy S24 (`SM_S921B`): populated catalog, multi-facet filtering (`Orthorhombic` + `LW Blue`), specimen detail with real Celestine crystal gallery + scannable QR code, full-screen preview, and live ML Kit QR scanner.
-
 ## Screenshots
 
-| Catalog & Thumbnails | Multi-Facet Filters | Specimen Detail & QR Label |
+| Catalog List & Quick Filters | 2-Column Grid View | Multi-Facet Filters (Mohs Slider) |
 | :---: | :---: | :---: |
-| ![Catalog](docs/media/01_catalog.png) | ![Multi-Facet Filters](docs/media/02_filters.png) | ![Specimen Detail & QR](docs/media/03_specimen_detail_qr.png) |
+| ![Catalog List](docs/media/01_catalog.png) | ![Catalog Grid](docs/media/02_catalog_grid.png) | ![Multi-Facet Filters](docs/media/03_filters.png) |
 
-| CameraX Capture (Daylight / UV / Macro) | Live ML Kit QR Scanner |
-| :---: | :---: |
-| ![CameraX Capture](docs/media/04_camera_capture.png) | ![QR Scanner](docs/media/05_qr_scanner.png) |
+| Specimen Detail & Mohs Scale | CameraX Capture (Daylight / UV / Macro) | Live ML Kit QR Scanner |
+| :---: | :---: | :---: |
+| ![Specimen Detail](docs/media/04_specimen_detail.png) | ![CameraX Capture](docs/media/05_camera_capture.png) | ![QR Scanner](docs/media/06_qr_scanner.png) |
 
 ---
 

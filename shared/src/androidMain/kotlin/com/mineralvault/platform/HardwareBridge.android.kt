@@ -24,9 +24,11 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +38,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,13 +51,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,11 +78,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -169,74 +183,123 @@ actual fun CameraCaptureScreen(
             }
         )
 
-        // Top Bar: Close + Photo Role Pills
+        // Top Bar: Close + Photo Role Pills (gradient scrim + glassmorphic controls)
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(top = 40.dp, bottom = 10.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.28f), Color.Transparent)
+                    )
+                )
+                .statusBarsPadding()
+                .padding(top = 6.dp, bottom = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close camera", tint = Color.White)
+                Surface(
+                    onClick = onClose,
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.16f)
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close camera",
+                        tint = Color.White,
+                        modifier = Modifier.padding(10.dp).size(20.dp)
+                    )
                 }
                 Text(
                     text = "Specimen Capture",
                     color = Color.White,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (captured.isNotEmpty()) {
-                    Button(onClick = { onPhotosConfirmed(captured.toList()) }) {
-                        Icon(Icons.Default.Check, contentDescription = null)
+                    Button(
+                        onClick = { onPhotosConfirmed(captured.toList()) },
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Done (${captured.size})")
+                        Text("Done (${captured.size})", style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
-                    Spacer(Modifier.width(48.dp))
+                    Spacer(Modifier.width(40.dp))
                 }
             }
 
+            Spacer(Modifier.height(8.dp))
+
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(MediaRole.entries) { role ->
+                    val isSelected = selectedRole == role
                     FilterChip(
-                        selected = selectedRole == role,
+                        selected = isSelected,
                         onClick = { selectedRole = role },
-                        label = { Text(role.displayName) },
+                        label = { Text(role.displayName, style = MaterialTheme.typography.labelMedium) },
+                        shape = RoundedCornerShape(20.dp),
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.Black.copy(alpha = 0.42f),
                             labelColor = Color.White,
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = Color.White.copy(alpha = 0.35f),
+                            selectedBorderColor = Color.Transparent
                         )
                     )
                 }
             }
         }
 
-        // Bottom Controls: Exposure slider, Filmstrip, Shutter
+        // Bottom Controls: Exposure slider with live EV readout, Filmstrip, Tactile Dual-Ring Shutter
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.9f))
+                    )
+                )
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val expState = boundCamera?.cameraInfo?.exposureState
             if (expState != null && expState.isExposureCompensationSupported) {
                 val range = expState.exposureCompensationRange
+                val step = expState.exposureCompensationStep.toFloat()
+                val evValue = evSlider.roundToInt() * step
+                val evFormatted = if (evValue >= 0f) "+%.1f".format(evValue) else "%.1f".format(evValue)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("EV", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "EV $evFormatted",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                     Slider(
                         value = evSlider,
                         onValueChange = { v ->
@@ -245,7 +308,12 @@ actual fun CameraCaptureScreen(
                             boundCamera?.cameraControl?.setExposureCompensationIndex(idx)
                         },
                         valueRange = range.lower.toFloat()..range.upper.toFloat(),
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                        ),
+                        modifier = Modifier.weight(1f).padding(start = 10.dp)
                     )
                 }
             }
@@ -258,9 +326,9 @@ actual fun CameraCaptureScreen(
                     items(captured, key = { it.id }) { shot ->
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
                         ) {
                             LocalPhotoImage(
                                 path = shot.localThumb,
@@ -274,8 +342,8 @@ actual fun CameraCaptureScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.6f))
-                                    .padding(horizontal = 2.dp)
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                                    .padding(horizontal = 3.dp, vertical = 1.dp)
                             )
                         }
                     }
@@ -283,60 +351,70 @@ actual fun CameraCaptureScreen(
             }
 
             if (statusText != null) {
-                Text(
-                    text = statusText!!,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Black.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    Text(
+                        text = statusText!!,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
             }
 
-            IconButton(
-                onClick = {
-                    if (isCapturing) return@IconButton
-                    isCapturing = true
-                    statusText = "Saving ${selectedRole.displayName}..."
-                    val photoId = IdGenerator.nextId()
-                    val origDir = File(context.filesDir, "media/orig").apply { mkdirs() }
-                    val origFile = File(origDir, "$photoId.jpg")
-                    val outputOptions = ImageCapture.OutputFileOptions.Builder(origFile).build()
-                    val roleForShot = selectedRole
+            // Dual-Ring Shutter Button
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, Color.White, CircleShape)
+                    .padding(5.dp)
+                    .clip(CircleShape)
+                    .background(if (isCapturing) Color.White.copy(alpha = 0.45f) else Color.White)
+                    .clickable(enabled = !isCapturing) {
+                        isCapturing = true
+                        statusText = "Saving ${selectedRole.displayName}..."
+                        val photoId = IdGenerator.nextId()
+                        val origDir = File(context.filesDir, "media/orig").apply { mkdirs() }
+                        val origFile = File(origDir, "$photoId.jpg")
+                        val outputOptions = ImageCapture.OutputFileOptions.Builder(origFile).build()
+                        val roleForShot = selectedRole
 
-                    imageCapture.takePicture(
-                        outputOptions,
-                        ContextCompat.getMainExecutor(context),
-                        object : ImageCapture.OnImageSavedCallback {
-                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        generateDerivatives(context, photoId, roleForShot, origFile)
+                        imageCapture.takePicture(
+                            outputOptions,
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            generateDerivatives(context, photoId, roleForShot, origFile)
+                                        }
+                                        captured.add(result)
+                                        statusText = null
+                                        isCapturing = false
                                     }
-                                    captured.add(result)
-                                    statusText = null
+                                }
+
+                                override fun onError(exc: ImageCaptureException) {
+                                    statusText = "Capture failed: ${exc.message}"
                                     isCapturing = false
                                 }
                             }
-
-                            override fun onError(exc: ImageCaptureException) {
-                                statusText = "Capture failed: ${exc.message}"
-                                isCapturing = false
-                            }
-                        }
-                    )
-                },
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(if (isCapturing) Color.Gray else Color.White)
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Default.CameraAlt,
                     contentDescription = "Take photo",
-                    tint = Color.Black,
-                    modifier = Modifier.size(34.dp)
+                    tint = Color.Black.copy(alpha = 0.85f),
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -374,6 +452,8 @@ actual fun QrScannerScreen(
     }
 
     var handled by remember { mutableStateOf(false) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember {
         val options = BarcodeScannerOptions.Builder()
@@ -427,7 +507,7 @@ actual fun QrScannerScreen(
                         }
                     runCatching {
                         provider.unbindAll()
-                        provider.bindToLifecycle(
+                        boundCamera = provider.bindToLifecycle(
                             lifecycleOwner,
                             CameraSelector.DEFAULT_BACK_CAMERA,
                             preview,
@@ -439,42 +519,101 @@ actual fun QrScannerScreen(
             }
         )
 
-        // Targeting Reticle
-        Box(
+        // Corner-Bracket Viewfinder Reticle
+        val bracketColor = MaterialTheme.colorScheme.primary
+        Canvas(
             modifier = Modifier
-                .size(240.dp)
+                .size(248.dp)
                 .align(Alignment.Center)
-                .border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-        )
+        ) {
+            val stroke = 4.dp.toPx()
+            val len = 34.dp.toPx()
+            val w = size.width
+            val h = size.height
+            // Top-left
+            drawLine(bracketColor, Offset(0f, len), Offset(0f, 0f), stroke, StrokeCap.Round)
+            drawLine(bracketColor, Offset(0f, 0f), Offset(len, 0f), stroke, StrokeCap.Round)
+            // Top-right
+            drawLine(bracketColor, Offset(w - len, 0f), Offset(w, 0f), stroke, StrokeCap.Round)
+            drawLine(bracketColor, Offset(w, 0f), Offset(w, len), stroke, StrokeCap.Round)
+            // Bottom-left
+            drawLine(bracketColor, Offset(0f, h - len), Offset(0f, h), stroke, StrokeCap.Round)
+            drawLine(bracketColor, Offset(0f, h), Offset(len, h), stroke, StrokeCap.Round)
+            // Bottom-right
+            drawLine(bracketColor, Offset(w - len, h), Offset(w, h), stroke, StrokeCap.Round)
+            drawLine(bracketColor, Offset(w, h), Offset(w, h - len), stroke, StrokeCap.Round)
+        }
 
+        // Top Bar with Close + Torch Toggle
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(top = 40.dp, bottom = 12.dp, start = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                    )
+                )
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close scanner", tint = Color.White)
+            Surface(
+                onClick = onClose,
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.16f)
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Close scanner",
+                    tint = Color.White,
+                    modifier = Modifier.padding(10.dp).size(20.dp)
+                )
             }
             Text(
-                text = "Scan Specimen or Box QR Code",
+                text = "Scan QR Label",
                 color = Color.White,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
+            val hasFlash = boundCamera?.cameraInfo?.hasFlashUnit() == true
+            if (hasFlash) {
+                Surface(
+                    onClick = {
+                        torchEnabled = !torchEnabled
+                        boundCamera?.cameraControl?.enableTorch(torchEnabled)
+                    },
+                    shape = CircleShape,
+                    color = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f)
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        contentDescription = "Toggle flashlight",
+                        tint = Color.White,
+                        modifier = Modifier.padding(10.dp).size(20.dp)
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(40.dp))
+            }
         }
 
-        Text(
-            text = "Point at a MineralVault QR label (mv:i:... or mv:l:...)",
-            color = Color.White,
-            style = MaterialTheme.typography.bodyMedium,
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color.Black.copy(alpha = 0.68f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 48.dp)
-                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        )
+                .navigationBarsPadding()
+                .padding(bottom = 36.dp, start = 20.dp, end = 20.dp)
+        ) {
+            Text(
+                text = "Point at a MineralVault QR label (mv:i:... or mv:l:...)",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+        }
     }
 }
 
@@ -602,17 +741,51 @@ private fun CameraPermissionFallback(
     onGrant: () -> Unit,
     onClose: () -> Unit
 ) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(28.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.CameraAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onGrant) { Text("Grant Camera Permission") }
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onClose) { Text("Cancel") }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onGrant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Grant Camera Permission")
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onClose,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cancel")
+            }
         }
     }
 }
