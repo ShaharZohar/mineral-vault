@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/media/app_icon.png" alt="MineralVault App Icon" width="128" />
+</p>
+
 # MineralVault (`com.mineralvault`)
 
 Offline-first **Android + Kotlin Multiplatform (KMP)** Mineral & Crystal Collection Tracker with dynamic custom attributes, multi-facet filtering, CameraX multi-angle specimen capture, offline 3-tier photo galleries, ML Kit QR scanning, and built-in ZXing QR label PDF generation.
