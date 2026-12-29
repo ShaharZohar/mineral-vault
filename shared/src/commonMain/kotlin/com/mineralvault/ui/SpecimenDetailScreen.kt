@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mineralvault.i18n.LocalAppStrings
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.MediaAsset
 import com.mineralvault.model.QrPayload
@@ -85,9 +88,11 @@ fun SpecimenDetailScreen(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAddPhoto: () -> Unit,
+    onPickFromGallery: () -> Unit,
     onPhotoClick: (MediaAsset) -> Unit,
     onPrintQrLabel: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val qrPayload = QrPayload.encodeItem(item.id)
     var selectedPhotoIndex by remember(item.id, media.size) { mutableIntStateOf(0) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -111,27 +116,30 @@ fun SpecimenDetailScreen(
                 ),
                 title = {
                     Text(
-                        text = item.catalogCode ?: "Specimen",
+                        text = item.catalogCode ?: strings.specimen,
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = if (item.catalogCode != null) FontFamily.Monospace else FontFamily.Default
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
+                    IconButton(onClick = onPickFromGallery) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = strings.addPhotoGallery)
+                    }
                     IconButton(onClick = onAddPhoto) {
-                        Icon(Icons.Default.PhotoCamera, contentDescription = "Add Photo")
+                        Icon(Icons.Default.PhotoCamera, contentDescription = strings.addPhotoCamera)
                     }
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit")
+                        Icon(Icons.Default.Edit, contentDescription = strings.edit)
                     }
                     IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "Delete",
+                            contentDescription = strings.delete,
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -185,7 +193,7 @@ fun SpecimenDetailScreen(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = activeAsset.role.displayName,
+                            text = strings.mediaRoleLabel(activeAsset.role),
                             color = Color.White,
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -234,7 +242,7 @@ fun SpecimenDetailScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                             Text(
-                                text = asset.role.displayName,
+                                text = strings.mediaRoleLabel(asset.role),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
@@ -259,13 +267,39 @@ fun SpecimenDetailScreen(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "Add Photo",
+                                    Icons.Default.PhotoCamera,
+                                    contentDescription = strings.addPhotoCamera,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Add",
+                                    text = strings.camera,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    item(key = "add-gallery-tile") {
+                        Surface(
+                            onClick = onPickFromGallery,
+                            modifier = Modifier.size(64.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.PhotoLibrary,
+                                    contentDescription = strings.addPhotoGallery,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.gallery,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -274,44 +308,74 @@ fun SpecimenDetailScreen(
                     }
                 }
             } else {
-                // Compact empty photo prompt
+                // Compact empty photo prompt with Camera & Gallery actions
                 CleanCardSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = onAddPhoto,
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SpecimenThumbnail(
-                            thumbPath = null,
-                            title = item.title,
-                            crystalSystem = crystalSystem,
-                            modifier = Modifier.size(56.dp),
-                            cornerRadius = 12.dp,
-                            iconSize = 24.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Add Specimen Photos",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SpecimenThumbnail(
+                                thumbPath = null,
+                                title = item.title,
+                                crystalSystem = crystalSystem,
+                                modifier = Modifier.size(52.dp),
+                                cornerRadius = 12.dp,
+                                iconSize = 24.dp
                             )
-                            Text(
-                                text = "Capture daylight, UV-LW, UV-SW, or macro angles",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.addSpecimenPhotos,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = strings.addSpecimenPhotosHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Icon(
-                            imageVector = Icons.Default.PhotoCamera,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onAddPhoto,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.PhotoCamera,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.camera)
+                            }
+                            OutlinedButton(
+                                onClick = onPickFromGallery,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.gallery)
+                            }
+                        }
                     }
                 }
             }
@@ -367,7 +431,7 @@ fun SpecimenDetailScreen(
                         ) {
                             if (!crystalSystem.isNullOrBlank()) {
                                 HighlightMetric(
-                                    label = "Crystal System",
+                                    label = strings.crystalSystem,
                                     value = crystalSystem,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -375,7 +439,7 @@ fun SpecimenDetailScreen(
                             if (weightG != null) {
                                 val weightStr = if (weightG % 1.0 == 0.0) "${weightG.toLong()} g" else "$weightG g"
                                 HighlightMetric(
-                                    label = "Weight",
+                                    label = strings.weight,
                                     value = weightStr,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -383,7 +447,7 @@ fun SpecimenDetailScreen(
                                 val dimStr = dims.formatDisplay("mm")
                                 if (dimStr.isNotBlank()) {
                                     HighlightMetric(
-                                        label = "Dimensions",
+                                        label = strings.dimensions,
                                         value = dimStr,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -399,7 +463,7 @@ fun SpecimenDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Mohs Hardness",
+                                        text = strings.mohsHardness,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -417,7 +481,7 @@ fun SpecimenDetailScreen(
                         if (uvTags.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "UV Fluorescence",
+                                    text = strings.uvFluorescence,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -438,11 +502,11 @@ fun SpecimenDetailScreen(
             // 4. Full Mineral Specifications Card
             val specRows = template?.attributes.orEmpty().mapNotNull { def ->
                 val value = item.attributes[def.key] ?: return@mapNotNull null
-                val display = formatAttributeValue(def, value)
-                if (display.isBlank()) null else def.label to display
+                val display = formatAttributeValue(def, value, strings.yes, strings.no)
+                if (display.isBlank()) null else strings.attributeLabel(def.key, def.label) to display
             }
             if (specRows.isNotEmpty()) {
-                SectionHeader(title = "Specifications")
+                SectionHeader(title = strings.specifications)
                 CleanCardSurface(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         specRows.forEachIndexed { index, (label, value) ->
@@ -482,7 +546,7 @@ fun SpecimenDetailScreen(
 
             // 5. Notes Card
             if (item.notes.isNotBlank()) {
-                SectionHeader(title = "Notes")
+                SectionHeader(title = strings.notes)
                 CleanCardSurface(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = item.notes,
@@ -494,7 +558,7 @@ fun SpecimenDetailScreen(
             }
 
             // 6. Specimen QR Label Card
-            SectionHeader(title = "QR Label")
+            SectionHeader(title = strings.qrLabel)
             CleanCardSurface(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -520,7 +584,7 @@ fun SpecimenDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Printable Specimen Label",
+                            text = strings.printableSpecimenLabel,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -544,7 +608,7 @@ fun SpecimenDetailScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Print / Share PDF", style = MaterialTheme.typography.labelLarge)
+                            Text(strings.printSharePdf, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -557,8 +621,8 @@ fun SpecimenDetailScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Specimen?") },
-            text = { Text("Remove \"${item.title}\" from your local catalog? This cannot be undone.") },
+            title = { Text(strings.deleteSpecimenTitle) },
+            text = { Text(strings.deleteSpecimenMessage(item.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -570,12 +634,12 @@ fun SpecimenDetailScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -619,6 +683,7 @@ fun FullScreenPhotoViewer(
     initialAsset: MediaAsset,
     onClose: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val startIndex = remember(media, initialAsset) {
         media.indexOfFirst { it.id == initialAsset.id }.coerceAtLeast(0)
     }
@@ -653,10 +718,10 @@ fun FullScreenPhotoViewer(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = strings.close, tint = Color.White)
                 }
                 Text(
-                    text = activeAsset.role.displayName,
+                    text = strings.mediaRoleLabel(activeAsset.role),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -695,7 +760,7 @@ fun FullScreenPhotoViewer(
                 ) {
                     Icon(
                         Icons.Default.ChevronLeft,
-                        contentDescription = "Previous photo",
+                        contentDescription = strings.previousPhoto,
                         tint = Color.White.copy(alpha = if (currentIndex > 0) 1f else 0.35f),
                         modifier = Modifier.padding(12.dp)
                     )
@@ -708,7 +773,7 @@ fun FullScreenPhotoViewer(
                 ) {
                     Icon(
                         Icons.Default.ChevronRight,
-                        contentDescription = "Next photo",
+                        contentDescription = strings.nextPhoto,
                         tint = Color.White.copy(alpha = if (currentIndex < media.lastIndex) 1f else 0.35f),
                         modifier = Modifier.padding(12.dp)
                     )

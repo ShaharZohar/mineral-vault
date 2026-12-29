@@ -4,6 +4,7 @@ import com.mineralvault.data.CatalogRepository
 import com.mineralvault.data.FilterQuery
 import com.mineralvault.data.NumRangeFilter
 import com.mineralvault.data.QrResolution
+import com.mineralvault.i18n.AppLanguage
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.ItemStatus
 import com.mineralvault.model.LocationType
@@ -39,7 +40,8 @@ data class CatalogUiState(
     val cameraMode: CameraLaunchMode? = null,
     val isQrScannerOpen: Boolean = false,
     val qrBannerMessage: String? = null,
-    val unboundQrCodePrompt: String? = null
+    val unboundQrCodePrompt: String? = null,
+    val language: AppLanguage = AppLanguage.EN
 ) {
     val activeTemplate: SpecimenTemplate?
         get() = templates.firstOrNull { it.id == filter.templateId } ?: templates.firstOrNull()
@@ -122,6 +124,17 @@ class CatalogStore(
         _state.update { it.copy(isFilterSheetOpen = open) }
     }
 
+    fun toggleLanguage() {
+        _state.update {
+            val next = if (it.language == AppLanguage.EN) AppLanguage.HE else AppLanguage.EN
+            it.copy(language = next)
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        _state.update { it.copy(language = language) }
+    }
+
     fun selectItem(item: SpecimenItem?) {
         val media = item?.id?.let { repository.getMediaForItem(it) }.orEmpty()
         _state.update { it.copy(selectedItem = item, selectedItemMedia = media) }
@@ -145,6 +158,15 @@ class CatalogStore(
             closeCamera()
             return
         }
+        applyCapturedPhotos(mode, photos)
+    }
+
+    fun onGalleryPhotosPicked(mode: CameraLaunchMode, photos: List<CapturedPhotoResult>) {
+        if (photos.isEmpty()) return
+        applyCapturedPhotos(mode, photos)
+    }
+
+    private fun applyCapturedPhotos(mode: CameraLaunchMode?, photos: List<CapturedPhotoResult>) {
         when (mode) {
             CameraLaunchMode.NEW_SPECIMEN -> {
                 val tpl = _state.value.activeTemplate ?: return

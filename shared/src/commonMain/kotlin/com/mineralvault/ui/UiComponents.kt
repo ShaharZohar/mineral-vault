@@ -253,7 +253,12 @@ fun CleanCardSurface(
     }
 }
 
-fun formatAttributeValue(def: AttributeDef, value: AttributeValue): String = when (value) {
+fun formatAttributeValue(
+    def: AttributeDef,
+    value: AttributeValue,
+    yesLabel: String = "Yes",
+    noLabel: String = "No"
+): String = when (value) {
     is AttributeValue.TextVal -> value.value
     is AttributeValue.NumVal -> {
         val formatted = if (value.value % 1.0 == 0.0) value.value.toLong().toString() else value.value.toString()
@@ -261,6 +266,6 @@ fun formatAttributeValue(def: AttributeDef, value: AttributeValue): String = whe
         if (unit.isNullOrBlank()) formatted else "$formatted $unit"
     }
     is AttributeValue.MultiVal -> value.values.joinToString(", ")
-    is AttributeValue.BoolVal -> if (value.value) "Yes" else "No"
+    is AttributeValue.BoolVal -> if (value.value) yesLabel else noLabel
     is AttributeValue.DimVal -> value.formatDisplay((def as? AttributeDef.Dimensions)?.unit ?: "mm")
 }

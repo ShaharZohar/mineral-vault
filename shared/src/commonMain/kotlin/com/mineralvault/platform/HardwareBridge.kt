@@ -20,6 +20,11 @@ expect fun CameraCaptureScreen(
 )
 
 @Composable
+expect fun rememberGalleryPhotoPicker(
+    onPhotosPicked: (List<CapturedPhotoResult>) -> Unit
+): () -> Unit
+
+@Composable
 expect fun QrScannerScreen(
     onQrScanned: (String) -> Unit,
     onClose: () -> Unit

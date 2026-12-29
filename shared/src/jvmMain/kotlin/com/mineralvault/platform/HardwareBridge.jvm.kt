@@ -13,6 +13,11 @@ actual fun CameraCaptureScreen(
 }
 
 @Composable
+actual fun rememberGalleryPhotoPicker(
+    onPhotosPicked: (List<CapturedPhotoResult>) -> Unit
+): () -> Unit = {}
+
+@Composable
 actual fun QrScannerScreen(
     onQrScanned: (String) -> Unit,
     onClose: () -> Unit

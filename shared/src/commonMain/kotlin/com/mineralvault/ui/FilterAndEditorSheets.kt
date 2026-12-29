@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mineralvault.i18n.LocalAppStrings
 import com.mineralvault.model.AttributeDef
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.ItemStatus
@@ -69,6 +71,7 @@ fun FilterSheetContent(
     onClear: () -> Unit,
     onClose: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,7 +89,7 @@ fun FilterSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Filters",
+                    text = strings.filters,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -96,7 +99,7 @@ fun FilterSheetContent(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "${state.filter.activeFacetCount} active",
+                            text = strings.activeFiltersCount(state.filter.activeFacetCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -108,15 +111,16 @@ fun FilterSheetContent(
                 onClick = onClear,
                 enabled = state.filter.activeFacetCount > 0
             ) {
-                Text("Reset")
+                Text(strings.reset)
             }
         }
 
         template.attributes.filter { it.filterable }.forEach { def ->
+            val attrLabel = strings.attributeLabel(def.key, def.label)
             when (def) {
                 is AttributeDef.EnumSingle -> {
                     FilterFacetChipGroup(
-                        label = def.label,
+                        label = attrLabel,
                         options = def.options,
                         selected = state.filter.textFacets[def.key].orEmpty(),
                         onToggle = { onToggleTextFacet(def.key, it) }
@@ -124,7 +128,7 @@ fun FilterSheetContent(
                 }
                 is AttributeDef.EnumMulti -> {
                     FilterFacetChipGroup(
-                        label = def.label,
+                        label = attrLabel,
                         options = def.options,
                         selected = state.filter.textFacets[def.key].orEmpty(),
                         onToggle = { onToggleTextFacet(def.key, it) }
@@ -148,7 +152,7 @@ fun FilterSheetContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = def.label,
+                                    text = attrLabel,
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 val unitSuffix = def.unit?.let { " $it" }.orEmpty()
@@ -183,7 +187,7 @@ fun FilterSheetContent(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = def.label + (def.unit?.let { " ($it)" }.orEmpty()),
+                                text = attrLabel + (def.unit?.let { " ($it)" }.orEmpty()),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -193,7 +197,7 @@ fun FilterSheetContent(
                                         minText = it
                                         onUpdateNumRange(def.key, it.toDoubleOrNull(), maxText.toDoubleOrNull())
                                     },
-                                    label = { Text("Min") },
+                                    label = { Text(strings.min) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                     singleLine = true
@@ -204,7 +208,7 @@ fun FilterSheetContent(
                                         maxText = it
                                         onUpdateNumRange(def.key, minText.toDoubleOrNull(), it.toDoubleOrNull())
                                     },
-                                    label = { Text("Max") },
+                                    label = { Text(strings.max) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
                                     singleLine = true
@@ -225,7 +229,7 @@ fun FilterSheetContent(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text(
-                text = if (state.items.size == 1) "Show 1 Specimen" else "Show ${state.items.size} Specimens",
+                text = strings.showSpecimensCount(state.items.size),
                 style = MaterialTheme.typography.titleSmall
             )
         }
@@ -284,9 +288,11 @@ fun SpecimenEditorContent(
     pendingPhotos: List<CapturedPhotoResult>,
     pendingQrAlias: String?,
     onTakePhoto: () -> Unit,
+    onPickFromGallery: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String?, String, String?, ItemStatus, Map<String, AttributeValue>) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var title by remember(initial.id) { mutableStateOf(initial.title) }
     var catalogCode by remember(initial.id) { mutableStateOf(initial.catalogCode.orEmpty()) }
     var notes by remember(initial.id) { mutableStateOf(initial.notes) }
@@ -305,7 +311,7 @@ fun SpecimenEditorContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = if (initial.id.isBlank()) "New Specimen" else "Edit Specimen",
+            text = if (initial.id.isBlank()) strings.newSpecimen else strings.editSpecimen,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -328,7 +334,7 @@ fun SpecimenEditorContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Linking QR sticker: $pendingQrAlias",
+                        text = strings.linkingQrSticker(pendingQrAlias),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -336,32 +342,63 @@ fun SpecimenEditorContent(
             }
         }
 
-        // Photos Section
-        Surface(
-            onClick = onTakePhoto,
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
+        // Photos Section (Camera + Gallery)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+            Surface(
+                onClick = onTakePhoto,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    Icons.Default.PhotoCamera,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (pendingPhotos.isEmpty()) "Add Photos with Camera"
-                    else "Add More Photos (${pendingPhotos.size} ready)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Default.PhotoCamera,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (pendingPhotos.isEmpty()) strings.addPhotosWithCamera
+                        else strings.addMorePhotos(pendingPhotos.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Surface(
+                onClick = onPickFromGallery,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = strings.addFromGallery,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
@@ -375,11 +412,11 @@ fun SpecimenEditorContent(
                     ) {
                         LocalPhotoImage(
                             path = shot.localThumb,
-                            contentDescription = shot.role.displayName,
+                            contentDescription = strings.mediaRoleLabel(shot.role),
                             modifier = Modifier.size(68.dp)
                         )
                         Text(
-                            text = shot.role.displayName,
+                            text = strings.mediaRoleLabel(shot.role),
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
@@ -395,7 +432,7 @@ fun SpecimenEditorContent(
 
         // Identity Section
         Text(
-            text = "Specimen Identity",
+            text = strings.specimenIdentity,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -403,8 +440,8 @@ fun SpecimenEditorContent(
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Title *") },
-            placeholder = { Text("e.g., Fluorite on Quartz – Rogerley Mine") },
+            label = { Text(strings.titleRequired) },
+            placeholder = { Text(strings.titlePlaceholder) },
             modifier = Modifier.fillMaxWidth(),
             shape = fieldShape,
             singleLine = true
@@ -413,8 +450,8 @@ fun SpecimenEditorContent(
         OutlinedTextField(
             value = catalogCode,
             onValueChange = { catalogCode = it },
-            label = { Text("Catalog Code") },
-            placeholder = { Text("e.g., MIN-0042") },
+            label = { Text(strings.catalogCode) },
+            placeholder = { Text(strings.catalogCodePlaceholder) },
             modifier = Modifier.fillMaxWidth(),
             shape = fieldShape,
             singleLine = true
@@ -434,7 +471,7 @@ fun SpecimenEditorContent(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "Storage Location",
+                        text = strings.storageLocation,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -472,19 +509,20 @@ fun SpecimenEditorContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         Text(
-            text = "Mineralogy & Properties",
+            text = strings.mineralogyAndProperties,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         template.attributes.forEach { def ->
+            val attrLabel = strings.attributeLabel(def.key, def.label)
             when (def) {
                 is AttributeDef.Text -> {
                     val current = (attrs[def.key] as? AttributeValue.TextVal)?.value.orEmpty()
                     OutlinedTextField(
                         value = current,
                         onValueChange = { attrs[def.key] = AttributeValue.TextVal(it) },
-                        label = { Text(def.label) },
+                        label = { Text(attrLabel) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = fieldShape,
                         singleLine = true
@@ -503,7 +541,7 @@ fun SpecimenEditorContent(
                             if (parsed != null) attrs[def.key] = AttributeValue.NumVal(parsed)
                             else attrs.remove(def.key)
                         },
-                        label = { Text(def.label + (def.unit?.let { " ($it)" }.orEmpty())) },
+                        label = { Text(attrLabel + (def.unit?.let { " ($it)" }.orEmpty())) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = fieldShape,
                         singleLine = true
@@ -512,7 +550,7 @@ fun SpecimenEditorContent(
                 is AttributeDef.EnumSingle -> {
                     val current = (attrs[def.key] as? AttributeValue.TextVal)?.value
                     FilterFacetChipGroup(
-                        label = def.label,
+                        label = attrLabel,
                         options = def.options,
                         selected = setOfNotNull(current),
                         onToggle = { option ->
@@ -524,7 +562,7 @@ fun SpecimenEditorContent(
                 is AttributeDef.EnumMulti -> {
                     val selected = (attrs[def.key] as? AttributeValue.MultiVal)?.values?.toSet().orEmpty()
                     FilterFacetChipGroup(
-                        label = def.label,
+                        label = attrLabel,
                         options = def.options,
                         selected = selected,
                         onToggle = { option ->
@@ -542,7 +580,7 @@ fun SpecimenEditorContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(def.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(attrLabel, style = MaterialTheme.typography.bodyLarge)
                         Switch(
                             checked = checked,
                             onCheckedChange = { attrs[def.key] = AttributeValue.BoolVal(it) }
@@ -554,7 +592,7 @@ fun SpecimenEditorContent(
                     var l by remember(def.key, initial.id) { mutableStateOf(current?.length?.toString().orEmpty()) }
                     var w by remember(def.key, initial.id) { mutableStateOf(current?.width?.toString().orEmpty()) }
                     var h by remember(def.key, initial.id) { mutableStateOf(current?.height?.toString().orEmpty()) }
-                    Text("${def.label} (${def.unit})", style = MaterialTheme.typography.labelLarge)
+                    Text("$attrLabel (${def.unit})", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = l,
@@ -562,7 +600,7 @@ fun SpecimenEditorContent(
                                 l = it
                                 attrs[def.key] = AttributeValue.DimVal(it.toDoubleOrNull(), w.toDoubleOrNull(), h.toDoubleOrNull())
                             },
-                            label = { Text("L") },
+                            label = { Text(strings.dimLength) },
                             modifier = Modifier.weight(1f),
                             shape = fieldShape,
                             singleLine = true
@@ -573,7 +611,7 @@ fun SpecimenEditorContent(
                                 w = it
                                 attrs[def.key] = AttributeValue.DimVal(l.toDoubleOrNull(), it.toDoubleOrNull(), h.toDoubleOrNull())
                             },
-                            label = { Text("W") },
+                            label = { Text(strings.dimWidth) },
                             modifier = Modifier.weight(1f),
                             shape = fieldShape,
                             singleLine = true
@@ -584,7 +622,7 @@ fun SpecimenEditorContent(
                                 h = it
                                 attrs[def.key] = AttributeValue.DimVal(l.toDoubleOrNull(), w.toDoubleOrNull(), it.toDoubleOrNull())
                             },
-                            label = { Text("H") },
+                            label = { Text(strings.dimHeight) },
                             modifier = Modifier.weight(1f),
                             shape = fieldShape,
                             singleLine = true
@@ -597,7 +635,7 @@ fun SpecimenEditorContent(
         OutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
-            label = { Text("Notes") },
+            label = { Text(strings.notes) },
             modifier = Modifier.fillMaxWidth(),
             shape = fieldShape,
             minLines = 3
@@ -614,7 +652,7 @@ fun SpecimenEditorContent(
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
             Button(
                 onClick = {
@@ -628,7 +666,7 @@ fun SpecimenEditorContent(
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Save Specimen")
+                Text(strings.saveSpecimen)
             }
         }
         Spacer(Modifier.height(20.dp))

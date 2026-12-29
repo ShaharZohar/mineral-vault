@@ -70,14 +70,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mineralvault.i18n.LocalAppLanguage
+import com.mineralvault.i18n.LocalAppStrings
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.SpecimenItem
 import com.mineralvault.state.CatalogUiState
 
-private enum class QuickFilter(val label: String) {
-    ALL("All"),
-    FLUORESCENT("Fluorescent"),
-    WITH_PHOTOS("With Photos")
+private enum class QuickFilter {
+    ALL,
+    FLUORESCENT,
+    WITH_PHOTOS
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -91,8 +93,11 @@ fun CatalogListScreen(
     onDismissBanner: () -> Unit,
     onSelectItem: (SpecimenItem) -> Unit,
     onQuickCamera: () -> Unit,
-    onAddSpecimen: () -> Unit
+    onAddSpecimen: () -> Unit,
+    onToggleLanguage: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val language = LocalAppLanguage.current
     var isGridView by rememberSaveable { mutableStateOf(false) }
     var quickFilter by rememberSaveable { mutableStateOf(QuickFilter.ALL) }
 
@@ -120,26 +125,40 @@ fun CatalogListScreen(
                 title = {
                     Column {
                         Text(
-                            text = "MineralVault",
+                            text = strings.appName,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (displayedItems.size == 1) "1 specimen" else "${displayedItems.size} specimens",
+                            text = strings.specimenCount(displayedItems.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 actions = {
+                    Surface(
+                        onClick = onToggleLanguage,
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = language.toggleLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                     IconButton(onClick = { isGridView = !isGridView }) {
                         Icon(
                             imageVector = if (isGridView) Icons.Default.ViewAgenda else Icons.Default.GridView,
-                            contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view"
+                            contentDescription = if (isGridView) strings.switchToListView else strings.switchToGridView
                         )
                     }
                     IconButton(onClick = onOpenQrScanner) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan QR Code")
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = strings.scanQrCode)
                     }
                     IconButton(onClick = onOpenFilter) {
                         BadgedBox(
@@ -154,7 +173,7 @@ fun CatalogListScreen(
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.FilterList, contentDescription = "Filter specimens")
+                            Icon(Icons.Default.FilterList, contentDescription = strings.filterSpecimens)
                         }
                     }
                 }
@@ -171,7 +190,7 @@ fun CatalogListScreen(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add specimen manually")
+                    Icon(Icons.Default.Add, contentDescription = strings.addSpecimenManually)
                 }
                 ExtendedFloatingActionButton(
                     onClick = onQuickCamera,
@@ -179,7 +198,7 @@ fun CatalogListScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     icon = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
-                    text = { Text("Capture", fontWeight = FontWeight.SemiBold) }
+                    text = { Text(strings.capture, fontWeight = FontWeight.SemiBold) }
                 )
             }
         }
@@ -213,7 +232,7 @@ fun CatalogListScreen(
                         IconButton(onClick = onDismissBanner) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Dismiss",
+                                contentDescription = strings.dismiss,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -231,7 +250,7 @@ fun CatalogListScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 placeholder = {
                     Text(
-                        text = "Search species, locality, code...",
+                        text = strings.searchPlaceholder,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
@@ -251,7 +270,7 @@ fun CatalogListScreen(
                         IconButton(onClick = { onSearchChange("") }) {
                             Icon(
                                 Icons.Default.Clear,
-                                contentDescription = "Clear search",
+                                contentDescription = strings.clearSearch,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -278,12 +297,17 @@ fun CatalogListScreen(
             ) {
                 items(QuickFilter.entries) { option ->
                     val selected = quickFilter == option
+                    val optionLabel = when (option) {
+                        QuickFilter.ALL -> strings.quickFilterAll
+                        QuickFilter.FLUORESCENT -> strings.quickFilterFluorescent
+                        QuickFilter.WITH_PHOTOS -> strings.quickFilterWithPhotos
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { quickFilter = option },
                         label = {
                             Text(
-                                text = option.label,
+                                text = optionLabel,
                                 style = MaterialTheme.typography.labelMedium
                             )
                         },
@@ -364,7 +388,7 @@ fun CatalogListScreen(
                     }
                     item(key = "clear-facets") {
                         TextButton(onClick = onClearFilters) {
-                            Text("Reset", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.reset, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -514,7 +538,7 @@ private fun SpecimenListCard(
                         MetaPill(text = system)
                     }
                     if (mohs != null) {
-                        MetaPill(text = "Mohs $mohs")
+                        MetaPill(text = "${LocalAppStrings.current.mohsPrefix} $mohs")
                     }
                     uv.firstOrNull()?.let { firstUv ->
                         UvFluorescencePill(tag = firstUv)
@@ -599,7 +623,7 @@ private fun SpecimenGridCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Fluorescent",
+                            contentDescription = LocalAppStrings.current.fluorescent,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier
                                 .padding(5.dp)
@@ -633,7 +657,7 @@ private fun SpecimenGridCard(
                 }
                 val metaLine = listOfNotNull(
                     system,
-                    mohs?.let { "Mohs $it" }
+                    mohs?.let { "${LocalAppStrings.current.mohsPrefix} $it" }
                 ).joinToString(" • ")
                 if (metaLine.isNotBlank()) {
                     Text(
@@ -662,6 +686,7 @@ private fun CatalogEmptyState(
     hasActiveQuery: Boolean,
     onReset: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -688,15 +713,15 @@ private fun CatalogEmptyState(
                 }
             }
             Text(
-                text = if (hasActiveQuery) "No matching specimens" else "Your vault is empty",
+                text = if (hasActiveQuery) strings.noMatchingSpecimens else strings.vaultEmpty,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = if (hasActiveQuery) {
-                    "Try adjusting your search keywords or clearing active filters."
+                    strings.emptyQueryHint
                 } else {
-                    "Tap Capture to photograph and catalog your first mineral specimen."
+                    strings.emptyVaultHint
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -704,7 +729,7 @@ private fun CatalogEmptyState(
             )
             if (hasActiveQuery) {
                 TextButton(onClick = onReset) {
-                    Text("Clear filters")
+                    Text(strings.clearFilters)
                 }
             }
         }

@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.camera.core.Camera
@@ -74,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +114,54 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
+
+@Composable
+actual fun rememberGalleryPhotoPicker(
+    onPhotosPicked: (List<CapturedPhotoResult>) -> Unit
+): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latestCallback by rememberUpdatedState(onPhotosPicked)
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val results = withContext(Dispatchers.IO) {
+                val origDir = File(context.filesDir, "media/orig").apply { mkdirs() }
+                uris.mapNotNull { uri ->
+                    runCatching {
+                        val photoId = IdGenerator.nextId()
+                        val origFile = File(origDir, "$photoId.jpg")
+                        val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(origFile).use { output ->
+                                input.copyTo(output)
+                            }
+                            true
+                        } ?: false
+                        if (!copied || !origFile.exists() || origFile.length() == 0L) {
+                            origFile.delete()
+                            return@runCatching null
+                        }
+                        generateDerivatives(context, photoId, MediaRole.DAYLIGHT, origFile)
+                    }.getOrNull()
+                }
+            }
+            if (results.isNotEmpty()) {
+                latestCallback(results)
+            }
+        }
+    }
+
+    return remember(launcher) {
+        {
+            launcher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+    }
+}
 
 @Composable
 actual fun CameraCaptureScreen(

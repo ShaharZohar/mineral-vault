@@ -10,21 +10,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.mineralvault.data.CatalogRepository
 import com.mineralvault.data.DatabaseDriverFactory
 import com.mineralvault.db.MineralVaultDb
+import com.mineralvault.i18n.LocalAppLanguage
+import com.mineralvault.i18n.LocalAppStrings
+import com.mineralvault.i18n.stringsFor
 import com.mineralvault.model.AttributeValue
 import com.mineralvault.model.MediaAsset
 import com.mineralvault.model.QrPayload
 import com.mineralvault.platform.CameraCaptureScreen
 import com.mineralvault.platform.LabelShareHelper
 import com.mineralvault.platform.QrScannerScreen
+import com.mineralvault.platform.rememberGalleryPhotoPicker
 import com.mineralvault.state.CameraLaunchMode
 import com.mineralvault.state.CatalogStore
 import com.mineralvault.theme.MineralVaultTheme
@@ -57,7 +64,27 @@ fun MineralVaultRoot(
 ) {
     val state by store.state.collectAsState()
     var fullScreenPhoto by remember { mutableStateOf<MediaAsset?>(null) }
+    var pendingGalleryMode by remember { mutableStateOf<CameraLaunchMode?>(null) }
+    val launchGalleryPicker = rememberGalleryPhotoPicker { pickedPhotos ->
+        val mode = pendingGalleryMode
+        pendingGalleryMode = null
+        if (mode != null) {
+            store.onGalleryPhotosPicked(mode, pickedPhotos)
+        }
+    }
+    val openGallery: (CameraLaunchMode) -> Unit = { mode ->
+        pendingGalleryMode = mode
+        launchGalleryPicker()
+    }
 
+    val strings = stringsFor(state.language)
+    val layoutDirection = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+    CompositionLocalProvider(
+        LocalAppStrings provides strings,
+        LocalAppLanguage provides state.language,
+        LocalLayoutDirection provides layoutDirection
+    ) {
     MineralVaultTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -95,6 +122,7 @@ fun MineralVaultRoot(
                             onEdit = { store.openEditSpecimen(selected) },
                             onDelete = { store.deleteSpecimen(selected.id) },
                             onAddPhoto = { store.openCamera(CameraLaunchMode.ATTACH_TO_SELECTED) },
+                            onPickFromGallery = { openGallery(CameraLaunchMode.ATTACH_TO_SELECTED) },
                             onPhotoClick = { fullScreenPhoto = it },
                             onPrintQrLabel = {
                                 val locality = (selected.attributes["locality"] as? AttributeValue.TextVal)?.value
@@ -118,7 +146,8 @@ fun MineralVaultRoot(
                             onDismissBanner = store::dismissQrBanner,
                             onSelectItem = store::selectItem,
                             onQuickCamera = { store.openCamera(CameraLaunchMode.NEW_SPECIMEN) },
-                            onAddSpecimen = store::openNewSpecimenEditor
+                            onAddSpecimen = store::openNewSpecimenEditor,
+                            onToggleLanguage = store::toggleLanguage
                         )
                     }
                 }
@@ -158,6 +187,7 @@ fun MineralVaultRoot(
                             pendingPhotos = state.pendingEditorPhotos,
                             pendingQrAlias = state.pendingQrAliasToBind,
                             onTakePhoto = { store.openCamera(CameraLaunchMode.ATTACH_TO_EDITOR) },
+                            onPickFromGallery = { openGallery(CameraLaunchMode.ATTACH_TO_EDITOR) },
                             onDismiss = store::closeEditor,
                             onSave = { title, code, notes, locationId, status, attrs ->
                                 store.saveSpecimen(
@@ -180,20 +210,21 @@ fun MineralVaultRoot(
             if (unboundCode != null) {
                 AlertDialog(
                     onDismissRequest = store::dismissUnboundQrPrompt,
-                    title = { Text("Unrecognized QR Sticker") },
+                    title = { Text(strings.unrecognizedQrTitle) },
                     text = {
-                        Text("QR code \"$unboundCode\" isn't linked yet. Create a new specimen and bind this QR sticker to it?")
+                        Text(strings.unrecognizedQrMessage(unboundCode))
                     },
                     confirmButton = {
                         Button(onClick = { store.createSpecimenForExternalQr(unboundCode) }) {
-                            Text("Create & Link")
+                            Text(strings.createAndLink)
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = store::dismissUnboundQrPrompt) { Text("Cancel") }
+                        TextButton(onClick = store::dismissUnboundQrPrompt) { Text(strings.cancel) }
                     }
                 )
             }
         }
+    }
     }
 }
